@@ -1,0 +1,4 @@
+dataset,dr,dim,cl,ARI,NMI,Silhouette,cobertura,base_ARI,ganancia
+MNIST,NMF,10,HDBSCAN,0.8394,0.8091,0.5553,0.175,0.525,0.3144
+Fashion-MNIST,Original,784,HDBSCAN,0.8591,0.7468,0.4984,0.046,0.8591,0.0
+Olivetti,KernelPCA-rbf,10,DBSCAN,1.0,1.0,0.8352,0.075,0.9755,0.0245

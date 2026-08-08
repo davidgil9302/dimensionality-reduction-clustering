@@ -1,0 +1,4 @@
+dataset,dr,dim,cl,ARI,NMI,Silhouette,cobertura,base_ARI,ganancia
+MNIST,t-SNE,2,BayesianGMM,0.5616,0.671,0.4005,1.0,0.3755,0.1861
+Fashion-MNIST,UMAP,2,MiniBatchKMeans,0.4973,0.6361,0.5168,1.0,0.407,0.0903
+Olivetti,FactorAnalysis,10,SpectralClustering,0.5517,0.8331,0.2395,1.0,0.516,0.0357

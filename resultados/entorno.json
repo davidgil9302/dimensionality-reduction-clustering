@@ -1,0 +1,60 @@
+{
+  "fecha": "2026-08-07 22:02:43",
+  "maquina": {
+    "sistema": "Windows 11",
+    "arquitectura": "AMD64",
+    "nucleos": 16
+  },
+  "versiones": {
+    "python": "3.13.12",
+    "numpy": "2.4.4",
+    "pandas": "3.0.3",
+    "scikit_learn": "1.8.0",
+    "umap_learn": "0.5.12",
+    "torch": "2.12.0+cpu"
+  },
+  "configuracion": {
+    "seed": 77,
+    "n_sub": 4000,
+    "dimensiones": [
+      2,
+      10
+    ],
+    "semillas_estabilidad": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "n_por_dataset": {
+      "MNIST": 4000,
+      "Fashion-MNIST": 4000,
+      "Olivetti": 400
+    },
+    "n_features_por_dataset": {
+      "MNIST": 650,
+      "Fashion-MNIST": 784,
+      "Olivetti": 4096
+    }
+  },
+  "validez_del_submuestreo": {
+    "Isomap + Agglomerative-ward": {
+      "estable": true,
+      "variacion_relativa": -0.035
+    },
+    "PCA + K-Means": {
+      "estable": true,
+      "variacion_relativa": 0.016
+    },
+    "UMAP + K-Means": {
+      "estable": false,
+      "variacion_relativa": 0.0514
+    }
+  },
+  "resultados": {
+    "filas_totales": 1620,
+    "filas_validas": 1433,
+    "fallos": 0
+  }
+}

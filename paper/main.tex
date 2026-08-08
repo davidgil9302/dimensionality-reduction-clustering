@@ -1,0 +1,748 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\graphicspath{{figs/}}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{url}
+
+\begin{document}
+
+\title{¿Cuándo preserva la reducción de dimensionalidad\\ la estructura de clustering?\\
+{\footnotesize Barrido sistemático de 17 métodos de reducción y 15 algoritmos de clustering
+sobre tres conjuntos de imágenes}}
+
+\author{\IEEEauthorblockN{Alex Gil}
+\IEEEauthorblockA{\textit{Maestría en Ciencias de la Computación} \\
+\textit{CICESE}\\
+Ensenada, México}}
+
+\maketitle
+
+\begin{abstract}
+Reducir la dimensionalidad antes de agrupar es una práctica estándar. Esa reducción tiene un
+costo: toda proyección descarta información, y una incrustación bidimensional puede mostrar
+grupos nítidos que en realidad no existen. Este trabajo mide cuándo ocurre eso. Se evaluó el
+producto cartesiano de 17 métodos de reducción de dimensionalidad (más un autoencoder), 15
+algoritmos de clustering, dos dimensionalidades objetivo y tres conjuntos de imágenes (MNIST,
+Fashion-MNIST y Olivetti Faces). Se añadió el espacio original como línea base. La rejilla
+completa produjo 1\,620 combinaciones, de las cuales 1\,433 dieron un agrupamiento evaluable,
+sin ningún fallo de ejecución. Cada combinación se midió con dos métricas externas (ARI y NMI)
+y dos internas (Silhouette y Davies--Bouldin). Los resultados contradicen la intuición habitual
+en tres puntos. Primero, la métrica interna predice mal a la externa: la correlación global
+entre Silhouette y ARI es negativa ($\rho = -0{,}13$, $p < 10^{-5}$) y en MNIST llega a
+$\rho = -0{,}36$. Optimizar la apariencia del agrupamiento degrada su correspondencia con las
+clases reales. Segundo, las incrustaciones a 2D obtienen un Silhouette medio superior al de las
+de 10D ($0{,}41$ frente a $0{,}31$) y un ARI muy inferior ($0{,}15$ frente a $0{,}24$). La
+proyección que mejor se ve resulta medible\-mente peor. Tercero, se propone un \emph{índice de
+engaño} definido como la diferencia entre Silhouette y ARI. LLE-LTSA alcanza el valor máximo
+($0{,}9997$), con un Silhouette de $1{,}000$ y un ARI de $0{,}0003$. Como aporte metodológico
+se documenta que los algoritmos basados en densidad inflan las métricas externas al descartar
+puntos como ruido. HDBSCAN alcanza un ARI de $0{,}84$ evaluando solo el 17\,\% de las muestras.
+Por eso se propone reportar siempre la \emph{cobertura} junto al ARI. Al restringir la
+comparación a algoritmos de cobertura completa, reducir la dimensionalidad sí mejora el
+clustering frente a no reducir: $+0{,}19$ de ARI en MNIST con t-SNE y $+0{,}09$ en
+Fashion-MNIST con UMAP.
+\end{abstract}
+
+\begin{IEEEkeywords}
+reducción de dimensionalidad, agrupamiento, validación de agrupamientos, t-SNE, UMAP,
+métricas internas, aprendizaje no supervisado
+\end{IEEEkeywords}
+
+\section{Introducción}
+
+Los conjuntos de datos modernos viven en espacios de alta dimensión. Una imagen de
+$28\times28$ píxeles es un punto en $\mathbb{R}^{784}$. Una fotografía de rostro del conjunto
+Olivetti ocupa $\mathbb{R}^{4096}$. En esos espacios la intuición geométrica falla. Las
+distancias entre pares de puntos se concentran alrededor de un mismo valor, el volumen crece
+de forma exponencial con la dimensión y los datos quedan dispersos. Este conjunto de fenómenos
+se conoce como \emph{maldición de la dimensionalidad}. Afecta de lleno al agrupamiento, porque
+el agrupamiento depende de que la noción de cercanía sea informativa.
+
+La respuesta habitual consiste en reducir la dimensionalidad antes de agrupar o de visualizar.
+Esa reducción tiene un precio. Toda proyección descarta información. Una incrustación
+bidimensional puede mostrar islas bien separadas que sugieren grupos nítidos, cuando esa
+separación es un artefacto del método y no una propiedad de los datos. El problema resulta
+especialmente incómodo porque en el escenario real faltan las etiquetas con las que
+comprobarlo. El analista dispone solo de la figura y de métricas internas calculadas sobre esa
+misma figura.
+
+La pregunta central de este trabajo es la siguiente:
+
+\begin{quote}
+\emph{¿Bajo qué condiciones la reducción de dimensionalidad preserva la estructura de
+clustering significativa de los datos originales?}
+\end{quote}
+
+De ella se derivan preguntas específicas, todas respondibles por experimento:
+
+\begin{enumerate}
+  \item ¿Predicen las métricas internas (sin etiquetas) a las externas (con etiquetas)?
+  \item ¿Cuántas dimensiones objetivo hacen falta? ¿Bastan dos?
+  \item ¿Superan los métodos no lineales a los lineales?
+  \item ¿Pueden engañar las incrustaciones visualmente separadas? ¿Cómo se cuantifica eso?
+  \item ¿Mejora la reducción el agrupamiento frente a no reducir?
+  \item ¿Qué conjuntos de datos preservan mejor su estructura tras la reducción?
+\end{enumerate}
+
+\textbf{Contribuciones.} Este trabajo aporta cuatro elementos. El primero es un barrido
+sistemático y reproducible de 1\,620 combinaciones de reducción y agrupamiento, más amplio que
+el habitual en la literatura comparativa. El segundo es la medición a escala de la correlación
+entre métricas internas y externas, que resulta negativa. El tercero es un \emph{índice de
+engaño} que ordena los métodos de reducción según cuánto aparentan de más. El cuarto es la
+caracterización de un sesgo de evaluación poco discutido: los algoritmos basados en densidad
+inflan las métricas externas al descartar puntos como ruido. Para hacerlo visible se propone
+reportar la métrica de \emph{cobertura}.
+
+\section{Trabajo relacionado}
+
+La reducción de dimensionalidad y el agrupamiento son disciplinas maduras. La pregunta de si
+la primera preserva la estructura que el segundo busca ha cobrado relevancia justo cuando los
+métodos no lineales de visualización se han vuelto omnipresentes. Conviene situar este trabajo
+en tres líneas de literatura.
+
+\textbf{Métodos fundacionales.} El análisis de componentes principales se remonta a
+Pearson~\cite{pearson1901}. K-Means se formaliza con MacQueen~\cite{macqueen1967} y DBSCAN con
+Ester \emph{et al.}~\cite{ester1996}. En la familia de aprendizaje de variedades, Isomap
+\cite{tenenbaum2000} y \emph{Locally Linear Embedding}~\cite{roweis2000} abren la vía a la
+preservación no lineal de la estructura local. t-SNE~\cite{vandermaaten2008} y
+UMAP~\cite{mcinnes2018} dominan hoy la visualización de datos de alta dimensión. En la práctica
+son el paso previo por defecto en muchos análisis exploratorios.
+
+\textbf{Estudios comparativos.} Existen trabajos que comparan métodos de reducción como paso
+previo al agrupamiento. Allaoui \emph{et al.}~\cite{allaoui2020} evalúan UMAP frente a otras
+técnicas y reportan mejoras consistentes. Becht \emph{et al.}~\cite{becht2019} popularizan UMAP
+en biología computacional. Estos estudios suelen comparar un número reducido de combinaciones y
+centrarse en la calidad final del agrupamiento. Rara vez desagregan por familia de método o
+cuantifican la distorsión que introduce la proyección.
+
+\textbf{El debate sobre la fidelidad de las incrustaciones.} Wattenberg \emph{et
+al.}~\cite{wattenberg2016} muestran que la perplejidad de t-SNE puede producir formas ausentes
+en los datos, y que una lectura ingenua de la figura induce a error. Kobak y
+Berens~\cite{kobak2019} ofrecen guías de uso responsable. Chari y Pachter~\cite{chari2023}
+sostienen, de forma más radical, que las incrustaciones bidimensionales distorsionan las
+relaciones entre puntos de manera sistemática, y que su uso como evidencia resulta
+problemático. Lause, Berens y Kobak~\cite{lause2024} matizan esa discusión y defienden que la
+distorsión, bien entendida, deja el método utilizable.
+
+\textbf{Posicionamiento.} Este proyecto se inscribe en esa última conversación y aporta
+cuantificación sistemática donde hasta ahora predominaba la argumentación cualitativa o basada
+en casos concretos. Contribuye con un barrido más amplio que el habitual, un índice numérico
+que ordena los métodos según cuánto engañan, y una medición a escala de si la métrica interna
+predice a la externa. La implementación se apoya en scikit-learn~\cite{pedregosa2011}.
+
+\section{Metodología}
+
+\subsection{Diseño experimental}
+
+El experimento evalúa el producto cartesiano de cuatro factores: conjunto de datos, método de
+reducción, dimensionalidad objetivo y algoritmo de agrupamiento. Para cada combinación el
+procedimiento tiene cuatro pasos. Primero se carga y normaliza el conjunto. Segundo se aplica
+la reducción a la dimensión objetivo $d \in \{2, 10\}$. Tercero se aplica el agrupamiento sobre
+el espacio reducido. Cuarto se calculan las cuatro métricas. El agrupamiento sobre el espacio
+original, sin reducir, se incluye como línea base.
+
+Las etiquetas reales quedan fuera de la reducción y del agrupamiento. Se usan solo para
+calcular las métricas externas. A los algoritmos que lo requieren se les entrega el número real
+de clases. Esta condición es favorable y deliberada: un método que falla teniendo esa
+información fallará más sin ella.
+
+\subsection{Conjuntos de datos}
+
+Se eligieron tres conjuntos de imágenes con un gradiente de dificultad deliberado
+(Tabla~\ref{tab:datasets}). MNIST actúa como referencia, con grupos relativamente bien
+definidos. Fashion-MNIST introduce solapamiento semántico entre clases (camisa, abrigo y jersey
+resultan visualmente próximos). Olivetti Faces aporta el régimen de alta dimensionalidad
+relativa al número de muestras, con 4\,096 dimensiones y solo 10 imágenes por clase.
+
+\begin{table}[t]
+\caption{Conjuntos de datos utilizados}
+\label{tab:datasets}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrl}
+\toprule
+Conjunto & Muestras & Dim. & Clases & Rol \\
+\midrule
+MNIST          & 4\,000 & 650    & 10 & Referencia \\
+Fashion-MNIST  & 4\,000 & 784    & 10 & Solapamiento \\
+Olivetti Faces & 400    & 4\,096 & 40 & Alta dim. \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\footnotesize MNIST y Fashion-MNIST: submuestra estratificada de 70\,000 imágenes.
+Olivetti se usa completo.
+\end{table}
+
+De MNIST y Fashion-MNIST se toma una submuestra estratificada de 4\,000 imágenes con semilla
+fija. La razón es de cómputo: varios de los algoritmos evaluados (MDS, \emph{Affinity
+Propagation}, agrupamiento espectral, Isomap) tienen coste cuadrático o cúbico en el número de
+muestras y resultan inviables sobre 70\,000 puntos en el equipo disponible. Olivetti se usa
+completo, porque submuestrearlo dejaría clases con dos o tres ejemplos. La
+Sección~\ref{sec:validez} mide si ese tamaño de muestra basta, en lugar de darlo por supuesto.
+
+También se eliminan las columnas de varianza cero. En MNIST hay píxeles del borde que valen
+cero en todas las imágenes, y al submuestrear ese número crece. Un píxel distinto de cero en
+solo cuatro de 70\,000 imágenes será constante en casi cualquier muestra de 4\,000. Esas
+columnas carecen de información y además rompen el blanqueado por SVD de FastICA, que divide
+entre la desviación típica. Tras eliminarlas, MNIST queda en 650 dimensiones.
+
+\subsection{Métodos comparados}
+
+La Tabla~\ref{tab:metodos} lista los métodos evaluados, organizados por familia. Son 17 métodos
+de reducción más un autoencoder denso (capas $256$, $64$ y $d$, con 30 épocas) que representa a
+la familia de redes neuronales, y 15 algoritmos de agrupamiento. Se generan dos versiones
+normalizadas de cada conjunto: una estandarizada (media cero, desviación uno) para la mayoría
+de los métodos, y otra escalada a $[0,1]$ para NMF, que exige entradas no negativas.
+
+\begin{table}[t]
+\caption{Métodos evaluados, por familia}
+\label{tab:metodos}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{p{1.35cm}p{6.1cm}}
+\toprule
+\multicolumn{2}{l}{\textbf{Reducción de dimensionalidad}}\\
+\midrule
+Lineal & PCA, Truncated SVD, Factor Analysis, FastICA, NMF, Gaussian RP, Sparse RP \\
+Kernel & Kernel PCA (RBF) \\
+Variedad & Isomap, LLE (standard, modified, hessian, LTSA), Laplacian Eigenmaps, MDS \\
+Vecindad & t-SNE ($d\le3$), UMAP \\
+Red neuronal & Autoencoder \\
+\midrule
+\multicolumn{2}{l}{\textbf{Agrupamiento}}\\
+\midrule
+Centroides & K-Means, MiniBatch K-Means \\
+Distribución & GMM, Bayesian GMM \\
+Jerárquico & Agglomerative (ward, complete, average, single), BIRCH \\
+Densidad & DBSCAN, HDBSCAN, OPTICS, Mean Shift \\
+Grafo & Spectral Clustering \\
+Propagación & Affinity Propagation \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Tres decisiones de implementación merecen mención. t-SNE se restringe a $d \le 3$, que es el
+límite de la implementación Barnes-Hut, y se le antepone un PCA a 50 componentes según la
+práctica que recomiendan sus autores. Las variantes \emph{hessian}, \emph{modified} y LTSA de
+LLE usan el solucionador denso, porque ARPACK falla con «\emph{Factor is exactly singular}»
+cuando la matriz de pesos es singular, situación más frecuente al reducir el número de
+muestras. Por último, la covarianza de GMM se adapta al tamaño de muestra. La opción
+\texttt{full} estima $d(d+1)/2$ parámetros por componente, lo que sobre el espacio original de
+MNIST supondría unos 210\,000 parámetros por componente frente a 4\,000 muestras. Cuando
+$n < 3d$ la covarianza se degrada a \texttt{diag}.
+
+\subsection{Métricas}
+
+Se emplean dos métricas \textbf{externas}, que comparan con las etiquetas reales y sirven solo
+para evaluar: el índice de Rand ajustado (ARI) y la información mutua normalizada (NMI). Y dos
+\textbf{internas}, que prescinden de etiquetas y por tanto simulan el escenario real: el
+coeficiente de Silhouette y el índice de Davies--Bouldin.
+
+Como aporte metodológico se define, para una incrustación bidimensional y su mejor agrupamiento
+por método, el \emph{índice de engaño}:
+\begin{equation}
+\mathrm{IE} \;=\; \mathrm{Silhouette}_{\,2D} \;-\; \mathrm{ARI}.
+\label{eq:ie}
+\end{equation}
+El Silhouette mide la calidad aparente (cuán separados se ven los grupos). El ARI mide la
+calidad real (cuán bien corresponden a las clases). Un $\mathrm{IE}$ alto señala una
+incrustación que se ve mucho mejor de lo que es.
+
+\subsection{Cobertura: una corrección necesaria}
+\label{sec:cobertura}
+
+DBSCAN, HDBSCAN y OPTICS dejan puntos sin asignar. Los que no encajan en ninguna región densa
+reciben la etiqueta $-1$ y quedan excluidos del cálculo de las métricas. Los demás algoritmos
+particionan el conjunto entero. Compararlos por su ARI sin más resulta injusto. Un método que
+descarta el 90\,\% de los puntos difíciles y acierta en el 10\,\% fácil obtiene un ARI altísimo
+que describe mal al conjunto de datos. Por eso se define la \emph{cobertura}:
+\begin{equation}
+\mathrm{cobertura} \;=\; \frac{n - n_{\text{ruido}}}{n},
+\label{eq:cob}
+\end{equation}
+y se reporta siempre junto al ARI. La Sección~\ref{sec:resultados} muestra que esta corrección
+cambia por completo cuál es la combinación ganadora.
+
+\subsection{Manejo de fallos}
+
+Algunos algoritmos degeneran sobre ciertas incrustaciones. El enlace simple colapsa en un único
+grupo, GMM deja de converger cuando las componentes quedan mal definidas, y los métodos de
+densidad pueden etiquetar todo como ruido. El motor captura cada fallo, lo registra y continúa.
+Que un método agote la memoria o deje de converger constituye en sí un resultado experimental,
+porque indica dónde deja de ser viable esa familia.
+
+Una advertencia práctica merece mención, porque afecta a la reproducibilidad. MDS y Mean Shift
+lanzan subprocesos mediante joblib. Cuando la ruta del proyecto contiene caracteres no ASCII
+(por ejemplo una vocal acentuada), en Windows el arranque de esos subprocesos falla con
+\texttt{UnicodeEncodeError} y ambos métodos quedan fuera de la rejilla de forma silenciosa. El
+código publicado fuerza esos dos estimadores a un solo proceso, lo que resuelve el problema en
+cualquier ruta. La ejecución que se reporta aquí incluye ambos métodos.
+
+\subsection{Reproducibilidad}
+
+La semilla global es 77 y queda fijada en todos los estimadores que la aceptan. El experimento
+completo requirió unas 2,8 horas de cómputo sobre un procesador AMD de 16 núcleos bajo Windows
+11, con Python 3.13, scikit-learn 1.8 y umap-learn 0.5.12. El código y los resultados están
+disponibles públicamente\footnote{\url{https://github.com/}}. Un fichero \texttt{entorno.json}
+registra la máquina, las versiones y la configuración de cada ejecución.
+
+\section{Resultados y análisis}
+\label{sec:resultados}
+
+La rejilla produjo 1\,620 filas, con 540 por conjunto de datos. De ellas, 1\,433 (88,5\,\%)
+corresponden a agrupamientos evaluables. Las 187 restantes son casos degenerados (un solo
+grupo, o menos de tres puntos fuera del ruido) y quedan excluidas de los promedios. La
+ejecución terminó sin fallos: los 18 métodos de reducción y los 15 algoritmos de agrupamiento
+completaron la rejilla.
+
+Todos los \emph{rankings} se construyen por \textbf{rango medio} y no por ARI medio. Promediar
+ARI a través de contextos muy distintos mezcla escalas (Olivetti tiene 40 clases y MNIST tiene
+10) y favorece a los métodos evaluados solo en los contextos fáciles. El rango dentro de cada
+contexto, es decir el puesto que ocupa un método frente a sus competidores en la misma casilla,
+sí resulta comparable entre contextos.
+
+\subsection{La métrica interna predice mal a la externa}
+
+Éste es el resultado central. Si el Silhouette, que se calcula sin etiquetas, predijera el ARI,
+bastaría con optimizar el primero y el problema quedaría resuelto. La Figura~\ref{fig:silari}
+muestra lo contrario.
+
+\begin{figure}[t]
+\centerline{\includegraphics[width=\columnwidth]{sil_vs_ari}}
+\caption{Silhouette (interna) frente a ARI (externa) para las 1\,433 combinaciones válidas.
+La correlación global es negativa: las incrustaciones que mejor se ven recuperan peor las
+clases.}
+\label{fig:silari}
+\end{figure}
+
+Sobre las 1\,433 combinaciones válidas la correlación de Pearson vale $r = -0{,}099$
+($p = 1{,}9 \times 10^{-4}$) y la de Spearman vale $\rho = -0{,}126$
+($p = 1{,}6 \times 10^{-6}$). Ambas son negativas y significativas. La métrica interna apunta
+en sentido contrario al de la métrica externa. Al desagregar por conjunto de datos, el efecto
+se concentra donde la estructura es más clara. En MNIST $r = -0{,}270$ y $\rho = -0{,}363$. En
+Fashion-MNIST $r = -0{,}093$. En Olivetti la relación es débil y de signo ambiguo
+($r = +0{,}101$, $\rho = -0{,}012$).
+
+La interpretación resulta directa. Los métodos que más comprimen y más separan visualmente
+(las proyecciones aleatorias y LLE en sus variantes \emph{hessian} y LTSA) producen
+configuraciones geométricamente compactas cuya organización guarda poca relación con las
+clases. El Silhouette premia esa compacidad. El ARI la penaliza.
+
+\subsection{Dos dimensiones se ven mejor y funcionan peor}
+
+La Tabla~\ref{tab:dim} resume el efecto de la dimensionalidad objetivo sobre los métodos de
+reducción.
+
+\begin{table}[t]
+\caption{Efecto de la dimensionalidad objetivo (medias sobre todos los métodos y conjuntos)}
+\label{tab:dim}
+\centering
+\small
+\begin{tabular}{lcccr}
+\toprule
+Dimensión & ARI & NMI & Silhouette & $n$ \\
+\midrule
+2D  & 0,149 & 0,358 & \textbf{0,408} & 730 \\
+10D & \textbf{0,242} & \textbf{0,463} & 0,315 & 665 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Pasar de 10 a 2 dimensiones aumenta el Silhouette medio un 30\,\% y reduce el ARI medio un
+38\,\%. Es el mismo fenómeno de la subsección anterior, aislado ahora en una única variable de
+diseño. La compresión a dos dimensiones concentra los puntos y mejora la apariencia de
+separación, y al mismo tiempo destruye la información que distingue las clases. Un analista que
+eligiera la dimensionalidad optimizando el Silhouette elegiría siempre la peor opción.
+
+\begin{figure}[t]
+\centerline{\includegraphics[width=\columnwidth]{dim_effect}}
+\caption{ARI medio con K-Means en 2D frente a 10D, por método de reducción. La ventaja de 10D
+es casi universal. Las excepciones son t-SNE, restringido a 2D por construcción, y los métodos
+que ya fallan en ambos casos.}
+\label{fig:dim}
+\end{figure}
+
+\subsection{El índice de engaño}
+
+La Tabla~\ref{tab:engano} ordena los métodos de reducción por el índice de la
+Ecuación~\eqref{eq:ie}, calculado sobre MNIST en 2D y tomando para cada método su mejor
+agrupamiento.
+
+\begin{table}[t]
+\caption{Índice de engaño sobre MNIST en 2D (extracto ordenado)}
+\label{tab:engano}
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+Método & Silhouette & ARI & IE \\
+\midrule
+LLE-LTSA            & 1,000 & 0,000 & \textbf{0,9997} \\
+LLE-hessian         & 0,959 & 0,000 & 0,9591 \\
+Kernel PCA (RBF)    & 0,682 & 0,296 & 0,3863 \\
+Truncated SVD       & 0,537 & 0,278 & 0,2599 \\
+PCA                 & 0,536 & 0,276 & 0,2598 \\
+Laplacian Eigenmaps & 0,615 & 0,362 & 0,2526 \\
+Gaussian RP         & 0,285 & 0,061 & 0,2240 \\
+\midrule
+Autoencoder         & 0,325 & 0,320 & 0,0056 \\
+UMAP                & 0,452 & 0,555 & $-0{,}1034$ \\
+t-SNE               & 0,401 & 0,562 & $-0{,}1611$ \\
+MDS                 & 0,479 & 0,669 & $\mathbf{-0{,}1906}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El caso extremo es LLE-LTSA. Obtiene un Silhouette de $1{,}000$, que es la puntuación máxima
+posible y describe grupos perfectamente compactos y perfectamente separados. Su ARI vale
+$0{,}0003$, indistinguible de cero. La incrustación produce una figura de manual que no aporta
+información sobre qué dígito es cada punto. Es el ejemplo más nítido de por qué la inspección
+visual resulta insuficiente como criterio.
+
+En el extremo opuesto aparecen MDS, t-SNE y UMAP, con índices negativos. Recuperan más
+estructura de clase de la que su apariencia sugiere. Conviene leer la posición de MDS con
+cautela: su mejor ARI en 2D proviene de HDBSCAN, que en ese caso evaluó solo el 20\,\% de los
+puntos (véase la Sección~\ref{sec:cob-res}).
+
+Este resultado invierte la crítica habitual a los métodos de vecindad. La objeción de que
+«t-SNE genera grupos que no existen»~\cite{wattenberg2016} describe un riesgo real de
+sobreinterpretación de la figura. En este barrido, sin embargo, los métodos que inventan
+separación son los lineales y los de variedad con solucionador denso.
+
+\begin{figure}[t]
+\centerline{\includegraphics[width=\columnwidth]{engano}}
+\caption{Silhouette aparente, ARI real e índice de engaño por método de reducción
+(MNIST 2D). Las barras rojas positivas señalan métodos que aparentan más de lo que ofrecen.}
+\label{fig:engano}
+\end{figure}
+
+\subsection{El sesgo de cobertura de los métodos de densidad}
+\label{sec:cob-res}
+
+La Tabla~\ref{tab:cobertura} muestra la cobertura media de cada algoritmo, definida en la
+Ecuación~\eqref{eq:cob}.
+
+\begin{table}[t]
+\caption{Cobertura media por algoritmo de agrupamiento}
+\label{tab:cobertura}
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+Algoritmo & Cobertura media & Mínima \\
+\midrule
+OPTICS   & 0,408 & 0,016 \\
+HDBSCAN  & 0,566 & 0,041 \\
+DBSCAN   & 0,903 & 0,037 \\
+Los 12 restantes & 1,000 & 1,000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La consecuencia es severa. Al preguntar simplemente cuál es la mejor combinación de cada
+conjunto de datos, la respuesta la dan siempre los métodos de densidad, con coberturas de entre
+el 5 y el 18\,\%. Son marcas conseguidas sobre el puñado de puntos que el algoritmo decidió
+conservar. La Tabla~\ref{tab:mejores} contrasta ambas lecturas.
+
+\begin{table*}[t]
+\caption{Mejor combinación por conjunto de datos, sin restricción y restringiendo a algoritmos
+que asignan todos los puntos}
+\label{tab:mejores}
+\centering
+\small
+\begin{tabular}{llccccc}
+\toprule
+Conjunto & Combinación & ARI & Silhouette & Cobertura & ARI línea base & Ganancia \\
+\midrule
+\multicolumn{7}{l}{\emph{(a) Sin restricción: el mayor ARI, venga de donde venga}}\\
+MNIST         & NMF 10D + HDBSCAN                  & 0,839 & 0,555 & 0,175 & 0,525 & $+0{,}314$ \\
+Fashion-MNIST & Sin reducir + HDBSCAN              & 0,859 & 0,498 & 0,046 & 0,859 & $0{,}000$ \\
+Olivetti      & Kernel PCA 10D + DBSCAN            & 1,000 & 0,835 & 0,075 & 0,976 & $+0{,}025$ \\
+\midrule
+\multicolumn{7}{l}{\emph{(b) Solo algoritmos de cobertura completa: la recomendación citable}}\\
+MNIST         & t-SNE 2D + Bayesian GMM            & 0,562 & 0,401 & 1,000 & 0,376 & $+0{,}186$ \\
+Fashion-MNIST & UMAP 2D + MiniBatch K-Means        & 0,497 & 0,517 & 1,000 & 0,407 & $+0{,}090$ \\
+Olivetti      & Factor Analysis 10D + Spectral     & 0,552 & 0,240 & 1,000 & 0,516 & $+0{,}036$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+El ARI de $1{,}000$ de Olivetti en la lectura ingenua se obtiene evaluando 30 de las 400
+imágenes. El de $0{,}859$ de Fashion-MNIST se obtiene sobre 185 de 4\,000. Ninguna de las dos
+cifras describe el conjunto de datos, y ambas aparecerían como mejor resultado en un análisis
+que omitiera la cobertura. Con la corrección aplicada, la respuesta a si conviene reducir es
+afirmativa y moderada: entre $+0{,}04$ y $+0{,}19$ de ARI sobre la línea base.
+
+\subsection{Ranking de métodos}
+
+La Tabla~\ref{tab:ranking} presenta el ranking de métodos de reducción restringido a algoritmos
+de cobertura completa, que es el único directamente interpretable.
+
+\begin{table}[t]
+\caption{Ranking de métodos de reducción (algoritmos de cobertura completa)}
+\label{tab:ranking}
+\centering
+\footnotesize
+\begin{tabular}{lccr}
+\toprule
+Método & ARI medio & Rango medio & $n$ \\
+\midrule
+t-SNE               & 0,396 & \textbf{1,97} & 36 \\
+UMAP                & 0,408 & 2,03 & 72 \\
+Laplacian Eigenmaps & 0,205 & 5,90 & 60 \\
+Isomap              & 0,224 & 6,44 & 71 \\
+Factor Analysis     & 0,219 & 7,19 & 70 \\
+FastICA             & 0,211 & 7,76 & 70 \\
+Truncated SVD       & 0,210 & 7,82 & 70 \\
+Kernel PCA (RBF)    & 0,222 & 7,86 & 65 \\
+PCA                 & 0,208 & 7,99 & 70 \\
+LLE-standard        & 0,181 & 8,12 & 66 \\
+MDS                 & 0,199 & 8,51 & 71 \\
+Autoencoder         & 0,190 & 8,53 & 72 \\
+LLE-modified        & 0,144 & 9,52 & 66 \\
+NMF                 & 0,187 & 10,58 & 64 \\
+Sparse RP           & 0,098 & 13,65 & 70 \\
+Gaussian RP         & 0,095 & 13,82 & 70 \\
+LLE-hessian         & 0,050 & 15,15 & 66 \\
+LLE-LTSA            & 0,034 & 15,36 & 66 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La separación entre los dos métodos de vecindad y el resto es muy amplia. t-SNE y UMAP ocupan
+los rangos $1{,}97$ y $2{,}03$, mientras el tercer clasificado queda en $5{,}90$. Por debajo
+aparece un bloque compacto de métodos lineales y de variedad (de Isomap a NMF) separados por
+menos de $0{,}05$ de ARI. Al final quedan las proyecciones aleatorias y las variantes
+degeneradas de LLE.
+
+Este resultado obliga a matizar la pregunta de si los métodos no lineales superan a los
+lineales. En promedio la diferencia es pequeña ($0{,}203$ frente a $0{,}179$ de ARI), y ese
+promedio oculta lo relevante. La categoría «no lineal» contiene a la vez los dos mejores
+métodos del estudio y los dos peores, que rinden por debajo de una proyección aleatoria.
+\textbf{La etiqueta «no lineal» carece de poder predictivo}. Lo que separa a t-SNE y UMAP del
+resto es la preservación explícita de la estructura de vecindad.
+
+En cuanto a los algoritmos de agrupamiento, el agrupamiento espectral encabeza el ranking (rango
+medio $4{,}60$), seguido de \emph{Agglomerative-ward} ($4{,}67$), GMM ($4{,}95$) y K-Means
+($5{,}03$). Las diferencias entre los cuatro primeros quedan por debajo de la dispersión entre
+semillas. La elección del algoritmo de agrupamiento importa bastante menos que la del método de
+reducción. Mean Shift ($10{,}74$), DBSCAN ($11{,}68$) y el enlace simple ($12{,}11$) cierran la
+tabla; el último caso resulta consistente con su conocida tendencia a encadenar.
+
+\subsection{Sensibilidad a los hiperparámetros}
+
+Reportar que UMAP gana sin haber barrido sus hiperparámetros equivaldría a reportar un
+accidente de la configuración por defecto. Sobre MNIST, variando \texttt{n\_neighbors} en
+$\{5,15,30,50\}$ y \texttt{min\_dist} en $\{0{,}0;\,0{,}1;\,0{,}5;\,0{,}99\}$, el ARI con
+K-Means recorre el intervalo $[0{,}343,\;0{,}538]$, un factor de $1{,}6$. El parámetro
+\texttt{min\_dist} domina el efecto: su media de ARI cae de $0{,}506$ con
+\texttt{min\_dist}$\,=0{,}0$ a $0{,}383$ con \texttt{min\_dist}$\,=0{,}99$. El óptimo se alcanza
+con vecindarios pequeños y \texttt{min\_dist}$\,=0{,}0$.
+
+En t-SNE la perplejidad mueve el ARI en un rango más estrecho (de $0{,}470$ a $0{,}529$), y el
+comportamiento de las métricas vuelve a divergir. El mejor ARI se obtiene con perplejidad 15,
+mientras que el mejor Silhouette se obtiene con perplejidad 50. Un ajuste de hiperparámetros
+guiado por la métrica interna volvería a elegir mal.
+
+\subsection{Coste computacional}
+
+El coste medio de la reducción abarca cuatro órdenes de magnitud. Va desde $0{,}005$\,s de la
+proyección aleatoria gaussiana hasta $70{,}4$\,s de MDS, pasando por $0{,}035$\,s de PCA,
+$10{,}1$\,s de t-SNE y $13{,}7$\,s de UMAP. La relación entre calidad y coste no es lineal. PCA
+obtiene aproximadamente la mitad del ARI de UMAP con unas 390 veces menos de coste, lo que lo
+mantiene como opción razonable con presupuestos ajustados o conjuntos muy grandes. MDS es el
+peor negocio del estudio: es el método más caro con diferencia y ocupa el puesto 11 de 18 en
+calidad. Del lado del agrupamiento, OPTICS ($51{,}3$\,s) y Mean Shift ($21{,}9$\,s) dominan el
+gasto, muy por encima de K-Means y de los métodos jerárquicos.
+
+\subsection{Estabilidad y validez del submuestreo}
+\label{sec:validez}
+
+Las mejores combinaciones se repitieron con cinco semillas. NMF 10D + HDBSCAN da
+$0{,}840 \pm 0{,}002$ e Isomap 10D + HDBSCAN da $0{,}835 \pm 0{,}000$. Ambas quedan separadas
+por menos de dos desviaciones típicas, de modo que resultan indistinguibles con este tamaño de
+muestra. Conviene recordar que ambas provienen de HDBSCAN y por tanto arrastran el sesgo de
+cobertura descrito antes.
+
+La validez del submuestreo se comprobó midiendo el ARI a $N$ creciente para tres combinaciones
+representativas (Figura~\ref{fig:curva}). PCA + K-Means varía un $+1{,}6$\,\% e Isomap +
+\emph{ward} varía un $-3{,}5$\,\% entre $N=3\,000$ y $N=4\,000$. Ambas curvas se han aplanado y
+sus valores son trasladables. UMAP + K-Means sigue creciendo un $+5{,}1$\,\%, por encima del
+umbral del 5\,\% adoptado. \textbf{Las cifras de UMAP deben leerse por tanto como una cota
+inferior}. Con el conjunto completo su ventaja sobre el resto sería probablemente mayor, lo que
+refuerza la conclusión principal.
+
+\begin{figure}[t]
+\centerline{\includegraphics[width=\columnwidth]{curva_submuestreo}}
+\caption{ARI y Silhouette frente al número de muestras. La línea vertical marca el $N=4\,000$
+usado en el experimento. Las curvas de PCA e Isomap están aplanadas. La de UMAP aún crece.}
+\label{fig:curva}
+\end{figure}
+
+\begin{figure*}[t]
+\centerline{\includegraphics[width=0.92\textwidth]{embeddings_mnist}}
+\caption{Las 18 incrustaciones bidimensionales de MNIST, coloreadas por el dígito real. La
+comparación visual reproduce el resultado cuantitativo: t-SNE y UMAP separan los dígitos,
+mientras varias incrustaciones geométricamente limpias mezclan las clases por completo.}
+\label{fig:emb}
+\end{figure*}
+
+\section{Limitaciones}
+
+\textbf{Poder de cómputo y tamaño de muestra.} La limitación principal es el presupuesto de
+cómputo. El experimento se ejecutó sobre submuestras de 4\,000 imágenes en lugar de las 70\,000
+disponibles. La razón es que varios algoritmos evaluados tienen coste cuadrático o cúbico en el
+número de muestras. La rejilla completa sobre el conjunto entero excede con mucho lo viable en
+un equipo personal. La Sección~\ref{sec:validez} mide esa limitación en lugar de ignorarla, y el
+resultado es matizado. Dos de las tres combinaciones evaluadas ya se habían estabilizado a ese
+tamaño, y UMAP todavía crece, de modo que los valores absolutos reportados para los métodos de
+vecindad son cotas inferiores. Las conclusiones cualitativas (el orden de los métodos y el
+signo de la correlación entre métricas internas y externas) resultan robustas al tamaño de
+muestra. Los valores absolutos de ARI deben citarse siempre como cifras a $N = 4\,000$.
+
+Los métodos basados en densidad son los más sensibles a esta limitación, porque la densidad
+local depende de forma directa del número de puntos por unidad de volumen. Un HDBSCAN calibrado
+sobre 4\,000 puntos se comporta de otro modo sobre 70\,000.
+
+\textbf{El sesgo de cobertura limita la comparación.} Tres de los quince algoritmos (DBSCAN,
+HDBSCAN y OPTICS) dejan puntos sin asignar. La métrica de cobertura hace visible el problema y
+permite construir un ranking limpio, y aun así el resultado es una comparación parcial: sobre
+la familia de densidad solo se puede afirmar cómo se comporta en el subconjunto que ella misma
+selecciona. Una evaluación completa de esa familia requeriría métricas diseñadas para
+particiones con ruido.
+
+\textbf{Alcance de los datos.} Los tres conjuntos son de imágenes y tienen clases balanceadas y
+conocidas. Los resultados se extrapolan con cautela a datos tabulares, a texto, o a escenarios
+con clases desbalanceadas y número de grupos desconocido. Conviene recordar además que a todos
+los algoritmos que lo admiten se les proporcionó el número real de clases, una condición
+artificialmente favorable frente al uso real.
+
+\textbf{Una sola configuración por método.} Solo t-SNE y UMAP recibieron un barrido de
+hiperparámetros. El resto de métodos se evaluó con sus valores por defecto. Es una decisión
+consciente, porque barrer 18 métodos habría multiplicado el coste por un orden de magnitud, y
+tiene una consecuencia clara: el ranking compara configuraciones por defecto y no óptimos por
+método.
+
+\section{Conclusiones}
+
+Este trabajo evaluó 1\,620 combinaciones de reducción de dimensionalidad y agrupamiento sobre
+tres conjuntos de imágenes. Las conclusiones principales son cuatro.
+
+\textbf{1. Las métricas internas sirven mal para elegir un método de reducción.} La correlación
+entre Silhouette y ARI es negativa y significativa ($\rho = -0{,}13$ global,
+$\rho = -0{,}36$ en MNIST). La métrica interna apunta de forma sistemática en sentido contrario
+al de la métrica externa. Cualquier procedimiento que seleccione método, dimensionalidad o
+hiperparámetros optimizando una métrica interna tenderá a elegir la peor opción disponible.
+Ésta es la respuesta a la pregunta central del proyecto, y es una respuesta negativa: en el
+escenario realista sin etiquetas, la evidencia disponible al analista resulta engañosa.
+
+\textbf{2. Lo que preserva la estructura de clustering es la preservación de vecindades.}
+t-SNE y UMAP dominan el ranking con un margen muy amplio (rangos $1{,}97$ y $2{,}03$ frente a
+$5{,}90$ del tercero). Otros métodos no lineales quedan por debajo de una proyección aleatoria,
+como LLE en sus variantes \emph{hessian} y LTSA. La dicotomía entre lineal
+y no lineal, habitual en la literatura comparativa, carece aquí de poder predictivo.
+
+\textbf{3. Reducir a dos dimensiones mejora la apariencia y empeora el resultado.} Las
+incrustaciones 2D obtienen un Silhouette medio un 30\,\% superior al de las 10D y un ARI un
+38\,\% inferior. Con el objetivo de agrupar, y no de ilustrar, conviene proyectar a 10
+dimensiones. El índice de engaño propuesto cuantifica el fenómeno por método, y su caso extremo
+(LLE-LTSA, con Silhouette $1{,}000$ y ARI $0{,}000$) es el argumento más claro contra la
+inspección visual como criterio de validación.
+
+\textbf{4. Reducir la dimensionalidad ayuda, y ayuda menos de lo que sugiere una lectura
+descuidada.} Al restringir la comparación a algoritmos que asignan todos los puntos, la mejor
+combinación supera a la línea base en $+0{,}19$ de ARI en MNIST, $+0{,}09$ en Fashion-MNIST y
+$+0{,}04$ en Olivetti. Sin esa restricción, los métodos de densidad producen cifras
+espectaculares (hasta ARI $=1{,}000$) evaluando entre el 5 y el 18\,\% de las muestras. De aquí
+se sigue una recomendación metodológica de alcance general: \textbf{toda comparación que
+incluya algoritmos basados en densidad debe reportar la cobertura junto a la métrica externa}.
+Sin ese dato, la comparación deja de ser entre algoritmos y pasa a ser entre subconjuntos de
+datos distintos.
+
+En términos prácticos, para datos de imágenes similares a los evaluados, la recomendación es
+usar UMAP o t-SNE hacia 10 dimensiones (y no hacia dos), seguidos de un algoritmo particional
+como K-Means, GMM o agrupamiento espectral. Los hiperparámetros de la reducción conviene
+ajustarlos mediante alguna forma de validación externa, aunque sea sobre un subconjunto
+etiquetado pequeño. Sin etiquetas de ningún tipo, la conclusión honesta de este trabajo es que
+falta un criterio interno fiable para tomar esa decisión.
+
+\section{Trabajo futuro}
+
+\textbf{Ejecución a escala completa.} La continuación inmediata es repetir el barrido sobre los
+70\,000 puntos de MNIST y Fashion-MNIST en una estación de trabajo. Eso permitirá comprobar si
+la ventaja de UMAP crece según anticipa la curva de submuestreo, y si los métodos de densidad se
+comportan de otro modo cuando la densidad local queda mejor estimada.
+
+\textbf{Métricas internas alternativas.} Este trabajo midió Silhouette y Davies--Bouldin. Queda
+por comprobar si otras métricas sin etiquetas mantienen la correlación negativa o si alguna
+resulta informativa. Los candidatos naturales son Calinski--Harabasz, las medidas de
+preservación de vecindad (\emph{trustworthiness} y \emph{continuity}) y los índices basados en
+la estabilidad ante remuestreo. La hipótesis razonable es que las medidas de preservación de
+vecindad se comporten mejor, porque miden la fidelidad de la proyección en lugar de la
+compacidad de los grupos.
+
+\textbf{Métricas robustas al ruido.} El sesgo de cobertura documentado aquí sugiere una línea
+propia: definir o adoptar métricas externas que penalicen de forma explícita el descarte de
+puntos, de modo que los algoritmos de densidad puedan compararse con los particionales en
+igualdad de condiciones.
+
+\textbf{Ampliación del dominio.} Extender el estudio a datos tabulares, texto vectorizado y
+datos de secuenciación unicelular. En este último dominio el debate sobre la fidelidad de las
+incrustaciones está especialmente activo~\cite{chari2023,lause2024} y las conclusiones tendrían
+aplicación directa.
+
+\textbf{Escenario sin número de grupos conocido.} Repetir el experimento estimando el número de
+grupos, en lugar de proporcionarlo, eliminaría la principal ventaja artificial del diseño
+actual y acercaría la evaluación al uso real.
+
+\textbf{Barrido de hiperparámetros completo.} Extender a los 18 métodos el barrido que aquí
+solo se aplicó a t-SNE y UMAP, para separar el rendimiento de un método del rendimiento de su
+configuración por defecto.
+
+\begin{thebibliography}{00}
+\bibitem{pearson1901} K. Pearson, ``On lines and planes of closest fit to systems of points in
+space,'' \emph{Philosophical Magazine}, vol. 2, no. 11, pp. 559--572, 1901.
+\bibitem{macqueen1967} J. MacQueen, ``Some methods for classification and analysis of
+multivariate observations,'' in \emph{Proc. 5th Berkeley Symp. Math. Statist. Prob.}, 1967,
+pp. 281--297.
+\bibitem{ester1996} M. Ester, H.-P. Kriegel, J. Sander, and X. Xu, ``A density-based algorithm
+for discovering clusters in large spatial databases with noise,'' in \emph{Proc. KDD}, 1996,
+pp. 226--231.
+\bibitem{tenenbaum2000} J. B. Tenenbaum, V. de Silva, and J. C. Langford, ``A global geometric
+framework for nonlinear dimensionality reduction,'' \emph{Science}, vol. 290, pp. 2319--2323,
+2000.
+\bibitem{roweis2000} S. T. Roweis and L. K. Saul, ``Nonlinear dimensionality reduction by
+locally linear embedding,'' \emph{Science}, vol. 290, pp. 2323--2326, 2000.
+\bibitem{vandermaaten2008} L. van der Maaten and G. Hinton, ``Visualizing data using t-SNE,''
+\emph{Journal of Machine Learning Research}, vol. 9, pp. 2579--2605, 2008.
+\bibitem{mcinnes2018} L. McInnes, J. Healy, and J. Melville, ``UMAP: Uniform Manifold
+Approximation and Projection for dimension reduction,'' \emph{arXiv:1802.03426}, 2018.
+\bibitem{wattenberg2016} M. Wattenberg, F. Viégas, and I. Johnson, ``How to use t-SNE
+effectively,'' \emph{Distill}, 2016.
+\bibitem{kobak2019} D. Kobak and P. Berens, ``The art of using t-SNE for single-cell
+transcriptomics,'' \emph{Nature Communications}, vol. 10, art. 5416, 2019.
+\bibitem{chari2023} T. Chari and L. Pachter, ``The specious art of single-cell genomics,''
+\emph{PLOS Computational Biology}, vol. 19, no. 8, e1011288, 2023.
+\bibitem{lause2024} J. Lause, P. Berens, and D. Kobak, ``The art of seeing the elephant in the
+latent space,'' \emph{arXiv preprint}, 2024.
+\bibitem{allaoui2020} M. Allaoui, M. L. Kherfi, and A. Cheriet, ``Considerably improving
+clustering algorithms using UMAP dimensionality reduction technique,'' in \emph{Proc. ICISP},
+2020, pp. 317--325.
+\bibitem{becht2019} E. Becht \emph{et al.}, ``Dimensionality reduction for visualizing
+single-cell data using UMAP,'' \emph{Nature Biotechnology}, vol. 37, pp. 38--44, 2019.
+\bibitem{pedregosa2011} F. Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in
+Python,'' \emph{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}

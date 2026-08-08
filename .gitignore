@@ -1,0 +1,26 @@
+# Datos descargados: MNIST y Fashion-MNIST se bajan solos de OpenML
+scikit_learn_data/
+*.pkl
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+venv/
+.venv/
+env/
+
+# LaTeX
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.bbl
+*.blg
+*.toc
+
+# Sistema operativo
+.DS_Store
+Thumbs.db

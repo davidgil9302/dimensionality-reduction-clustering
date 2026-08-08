@@ -1,0 +1,3 @@
+combinacion,ARI_medio,ARI_std,n_semillas
+NMF 10D + HDBSCAN,0.8401,0.0016,5
+Isomap 10D + HDBSCAN,0.8354,0.0,5
