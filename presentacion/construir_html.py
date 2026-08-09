@@ -78,13 +78,23 @@ page('La corrida final',
    <div class="num"><div class="n" style="color:{VERDE}">0</div><div class="c">fallos de ejecución</div></div>
    <div class="num"><div class="n">2,8 h</div><div class="c">de cómputo</div></div>
  </div>
- <div class="sub" style="margin-top:44px">En el segundo avance quedaron 118 fallos y dos métodos fuera de la rejilla.
- Esta vez entraron los 18 métodos de reducción y los 15 algoritmos.</div>''', 'tl')
+ <div class="sub" style="margin-top:40px">En el segundo avance quedaron 118 fallos y dos métodos
+ fuera de la rejilla sin avisar. Esta vez entró todo.</div>
+ <div class="row" style="margin-top:52px;align-items:stretch">
+   <div class="card" style="flex:1"><div class="k" style="font-size:56px;color:#fff">18</div>
+     <div class="l">métodos de reducción<br>17 más un autoencoder</div></div>
+   <div class="card" style="flex:1"><div class="k" style="font-size:56px;color:#fff">15</div>
+     <div class="l">algoritmos de clustering<br>en 6 familias</div></div>
+   <div class="card" style="flex:1"><div class="k" style="font-size:56px;color:#fff">2</div>
+     <div class="l">dimensionalidades objetivo<br>2D y 10D</div></div>
+   <div class="card" style="flex:1"><div class="k" style="font-size:56px;color:#fff">3</div>
+     <div class="l">conjuntos de imágenes<br>más la línea base sin reducir</div></div>
+ </div>''', 'tl')
 
 # ───────────────────────── R2 · Silhouette vs ARI ─────────────────────────
 page('La metrica interna apunta al reves',
  'Este es el resultado central. Yo esperaba una correlacion debil, cerca de cero. Salio negativa. Eso es otra cosa: significa que cuanto mejor se ve un agrupamiento, peor recupera las clases.',
- f'''<h1>¿Predice lo que veo<br>lo que realmente pasa?</h1>
+ f'''<h1>¿Predice lo que veo?</h1>
  <div class="row">
    <div class="fig"><img src="{img('sil_vs_ari')}"></div>
    <div class="side">
