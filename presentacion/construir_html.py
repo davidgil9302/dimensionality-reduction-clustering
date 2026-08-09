@@ -24,13 +24,16 @@ body{{background:{BG}}}
 .onda.tl{{top:-150px;left:-160px;transform:rotate(180deg)}}
 .onda.br{{bottom:-170px;right:-150px}}
 h1{{font-family:'Playfair Display',Georgia,serif;font-weight:400;color:{TIT};
-  font-size:86px;line-height:1.05;letter-spacing:-.5px}}
+  font-size:86px;line-height:1.08;letter-spacing:-.5px;margin-bottom:6px;flex-shrink:0}}
 h2{{font-family:'Playfair Display',Georgia,serif;font-weight:400;color:{TIT};font-size:64px}}
-.wrap{{position:relative;z-index:2;padding:74px 96px;height:100%;display:flex;flex-direction:column}}
-.sub{{font-size:31px;color:{TENUE};margin-top:20px;line-height:1.45;max-width:1500px}}
-.fig{{flex:1;display:flex;align-items:center;justify-content:center;margin-top:26px;min-height:0}}
+.wrap{{position:relative;z-index:2;padding:74px 96px;height:100%;display:flex;
+  flex-direction:column;justify-content:center}}
+.sub{{font-size:31px;color:{TENUE};margin-top:20px;line-height:1.45;max-width:1500px;flex-shrink:0}}
+.fig{{flex:1 1 auto;display:flex;align-items:center;justify-content:center;
+  margin-top:38px;min-height:0;overflow:hidden}}
 .fig img{{max-width:100%;max-height:100%;object-fit:contain;border-radius:10px;background:#fff}}
-.row{{display:flex;gap:34px;align-items:center;flex:1;margin-top:26px;min-height:0}}
+.row{{display:flex;gap:38px;align-items:center;flex:1 1 auto;margin-top:44px;
+  min-height:0;overflow:hidden}}
 .row .fig{{margin-top:0}}
 .side{{width:600px;flex-shrink:0}}
 .card{{background:#1c1c1c;border:1px solid #2f3941;border-radius:16px;padding:30px 34px;margin-bottom:20px}}
@@ -47,7 +50,8 @@ th{{color:{AMAR};text-align:left;font-weight:600;font-size:25px;letter-spacing:.
   text-transform:uppercase;padding:0 22px 16px 0;border-bottom:1px solid #2f3941}}
 td{{padding:20px 22px 20px 0;border-bottom:1px solid #232323;color:{TXT}}}
 .pg{{position:absolute;right:60px;bottom:44px;font-size:24px;color:{TENUE};z-index:3}}
-.big{{font-size:44px;line-height:1.3;color:#fff;font-weight:300}}
+.big{{font-size:44px;line-height:1.3;color:#fff;font-weight:300;flex-shrink:0}}
+table,ul,.nums,.card{{flex-shrink:0}}
 .hi{{color:{VERDE};font-weight:600}} .warn{{color:{AMAR};font-weight:600}}
 .bad{{color:{ROJO};font-weight:600}} .blu{{color:{AZUL};font-weight:600}}
 """
